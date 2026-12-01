@@ -1,8 +1,9 @@
-import { Component, Input, inject } from '@angular/core';
+import { Component, Input, inject, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Store, Activity, Expense, Packing } from './store';
+import { PlaceImage } from './place-image';
 
 // Reusable card for displaying trip statistics.
 @Component({
@@ -28,13 +29,32 @@ export class StatCard {
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, StatCard],
   template: `
-    <section class="hero">
+    <!-- Display a destination image if one is available -->
+    <section
+      class="hero"
+      [class.has-image]="placeImage.imageUrl()"
+      [style.background-image]="heroBackground">
+
       <p class="eyebrow">YOUR PERSONAL TRAVEL PLANNER</p>
+
       <h1>{{ store.data().name }}</h1>
+
       <p>Every great adventure starts with a little planning.</p>
+
       <a routerLink="/itinerary" class="button">
         Plan your adventure →
       </a>
+
+      <!-- Display the source of the destination photo -->
+      @if (placeImage.sourceUrl()) {
+        <a
+          class="photo-credit"
+          [href]="placeImage.sourceUrl()"
+          target="_blank"
+          rel="noopener noreferrer">
+          Image source: Wikipedia
+        </a>
+      }
     </section>
 
     <div class="stats-grid">
@@ -73,8 +93,12 @@ export class StatCard {
             id="tripName"
             name="tripName"
             [(ngModel)]="name"
-            placeholder="My next adventure"
+            placeholder="Hokkaido, Paris, Tokyo..."
             required>
+
+          <small>
+            Enter a destination to automatically display a photo.
+          </small>
 
           <label for="departure">Departure date</label>
           <input
@@ -121,21 +145,46 @@ export class StatCard {
 })
 export class Dashboard {
   store = inject(Store);
+  placeImage = inject(PlaceImage);
 
   name = this.store.data().name;
   date = this.store.data().date;
   budget = this.store.data().budget;
 
-  // Load saved settings once the database is ready.
+  private previousDestination = '';
+
   constructor() {
-    const timer = setInterval(() => {
-      if (this.store.ready() || this.store.error()) {
-        this.name = this.store.data().name;
-        this.date = this.store.data().date;
-        this.budget = this.store.data().budget;
-        clearInterval(timer);
+    // Fetch a new image whenever the saved destination changes.
+    effect(() => {
+      const destination = this.store.data().name;
+
+      if (
+        this.store.ready() &&
+        destination !== this.previousDestination
+      ) {
+        this.previousDestination = destination;
+
+        untracked(() => {
+          this.placeImage.fetchImage(destination);
+        });
       }
-    }, 50);
+    });
+  }
+
+  // Add a dark overlay to keep the text readable over the photo.
+  get heroBackground(): string | null {
+    const image = this.placeImage.imageUrl();
+
+    // Keep the original green background if no image is found.
+    if (!image) {
+      return null;
+    }
+
+    return `linear-gradient(
+      90deg,
+      rgba(15, 35, 28, 0.85),
+      rgba(15, 35, 28, 0.25)
+    ), url("${image}")`;
   }
 
   // Calculate the number of days until departure.
@@ -194,8 +243,13 @@ export class Dashboard {
       .slice(0, 4);
   }
 
+  // Save trip settings and update the destination photo.
   saveSettings() {
-    if (!this.name.trim() || this.budget < 0) {
+    if (
+      !this.name.trim() ||
+      !Number.isFinite(this.budget) ||
+      this.budget < 0
+    ) {
       return;
     }
 
@@ -302,6 +356,7 @@ export class Dashboard {
                 (click)="editActivity(activity)">
                 Edit
               </button>
+
               <button
                 class="danger"
                 (click)="deleteActivity(activity.id)">
@@ -328,7 +383,7 @@ export class Itinerary {
   filterDate = '';
   editingId = '';
 
-  // Filter activities by date and keep them in chronological order.
+  // Filter activities by date and sort them chronologically.
   get activities() {
     return [...this.store.data().activities]
       .filter(activity =>
@@ -379,6 +434,7 @@ export class Itinerary {
     this.time = activity.time;
   }
 
+  // Remove an activity after confirming with the user.
   deleteActivity(id: string) {
     if (!confirm('Delete this activity?')) {
       return;
@@ -530,6 +586,7 @@ export class Itinerary {
                 (click)="editExpense(expense)">
                 Edit
               </button>
+
               <button
                 class="danger"
                 (click)="deleteExpense(expense.id)">
@@ -588,6 +645,7 @@ export class Expenses {
     );
   }
 
+  // Calculate the remaining travel budget.
   get remaining() {
     return this.store.data().budget - this.total;
   }
@@ -621,6 +679,7 @@ export class Expenses {
     }));
   }
 
+  // Save a new expense or update an existing expense.
   saveExpense() {
     if (
       !this.title.trim() ||
@@ -801,6 +860,7 @@ export class PackingList {
   title = '';
   filter = 'All';
 
+  // Common travel essentials for quick additions.
   suggestions = [
     'Passport',
     'Phone charger',
@@ -827,6 +887,7 @@ export class PackingList {
       : Math.round(this.packedCount / total * 100);
   }
 
+  // Filter the checklist by packing status.
   get items() {
     return this.store.data().packing.filter(item => {
       if (this.filter === 'Packed') {
@@ -841,6 +902,7 @@ export class PackingList {
     });
   }
 
+  // Add a new item to the packing list.
   addItem() {
     if (!this.title.trim()) {
       return;
@@ -884,6 +946,7 @@ export class PackingList {
     });
   }
 
+  // Remove an item from the packing list.
   deleteItem(id: string) {
     this.store.update({
       packing: this.store.data().packing.filter(
