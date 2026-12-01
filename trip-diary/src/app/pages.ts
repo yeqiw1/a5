@@ -5,13 +5,21 @@ import { RouterLink } from '@angular/router';
 import { Store, Activity, Expense, Packing } from './store';
 import { PlaceImage } from './place-image';
 
+// Format monetary values consistently throughout the website.
+function formatCurrency(amount: number): string {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD'
+  }).format(amount);
+}
+
 // Reusable card for displaying trip statistics.
 @Component({
   selector: 'app-stat-card',
   standalone: true,
   template: `
     <div class="stat-card">
-      <span class="stat-icon">{{ icon }}</span>
+      <span class="stat-icon" aria-hidden="true">{{ icon }}</span>
       <p>{{ label }}</p>
       <h2>{{ value }}</h2>
     </div>
@@ -36,9 +44,7 @@ export class StatCard {
       [style.background-image]="heroBackground">
 
       <p class="eyebrow">YOUR PERSONAL TRAVEL PLANNER</p>
-
       <h1>{{ store.data().name }}</h1>
-
       <p>Every great adventure starts with a little planning.</p>
 
       <a routerLink="/itinerary" class="button">
@@ -73,7 +79,7 @@ export class StatCard {
       <app-stat-card
         icon="💳"
         label="Remaining budget"
-        [value]="'$' + remaining.toFixed(2)">
+        [value]="currency(remaining)">
       </app-stat-card>
 
       <app-stat-card
@@ -83,11 +89,20 @@ export class StatCard {
       </app-stat-card>
     </div>
 
+    <!-- Let users know when they have exceeded their budget -->
+    @if (overspent > 0) {
+      <p class="warning" role="alert">
+        You have exceeded your travel budget by
+        {{ currency(overspent) }}.
+        <a routerLink="/expenses">View expenses →</a>
+      </p>
+    }
+
     <div class="two-column">
       <section class="panel">
         <h2>Trip settings</h2>
 
-        <form (ngSubmit)="saveSettings()">
+        <form (ngSubmit)="saveSettings()" novalidate>
           <label for="tripName">Trip name</label>
           <input
             id="tripName"
@@ -113,8 +128,15 @@ export class StatCard {
             name="budget"
             type="number"
             min="0"
+            step="0.01"
             [(ngModel)]="budget"
             required>
+
+          @if (errorMessage) {
+            <p class="warning" role="alert">
+              {{ errorMessage }}
+            </p>
+          }
 
           <button type="submit">Save settings</button>
         </form>
@@ -149,7 +171,10 @@ export class Dashboard {
 
   name = this.store.data().name;
   date = this.store.data().date;
-  budget = this.store.data().budget;
+  budget: number | null = this.store.data().budget;
+
+  errorMessage = '';
+  currency = formatCurrency;
 
   private previousDestination = '';
 
@@ -182,7 +207,7 @@ export class Dashboard {
 
     return `linear-gradient(
       90deg,
-      rgba(15, 35, 28, 0.85),
+      rgba(15, 35, 28, 0.75),
       rgba(15, 35, 28, 0.25)
     ), url("${image}")`;
   }
@@ -200,20 +225,34 @@ export class Dashboard {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const days = Math.ceil(
+    const days = Math.round(
       (departure.getTime() - today.getTime()) / 86400000
     );
 
     return Math.max(0, days);
   }
 
-  // Calculate how much money is left in the trip budget.
-  get remaining() {
-    const total = this.store.data().expenses.reduce(
+  // Calculate the total amount spent on the trip.
+  get totalSpent() {
+    return this.store.data().expenses.reduce(
       (sum, expense) => sum + expense.amount, 0
     );
+  }
 
-    return this.store.data().budget - total;
+  // Remaining budget should never display a negative amount.
+  get remaining() {
+    return Math.max(
+      0,
+      this.store.data().budget - this.totalSpent
+    );
+  }
+
+  // Track the amount spent beyond the original budget.
+  get overspent() {
+    return Math.max(
+      0,
+      this.totalSpent - this.store.data().budget
+    );
   }
 
   // Calculate the percentage of items already packed.
@@ -243,13 +282,25 @@ export class Dashboard {
       .slice(0, 4);
   }
 
-  // Save trip settings and update the destination photo.
+  // Validate and save the user's trip settings.
   saveSettings() {
+    this.errorMessage = '';
+
+    if (!this.name.trim()) {
+      this.errorMessage = 'Please enter a trip name.';
+      return;
+    }
+
     if (
-      !this.name.trim() ||
-      !Number.isFinite(this.budget) ||
-      this.budget < 0
+      this.budget === null ||
+      !Number.isFinite(this.budget)
     ) {
+      this.errorMessage = 'Please enter a valid travel budget.';
+      return;
+    }
+
+    if (this.budget < 0) {
+      this.errorMessage = 'Your travel budget cannot be negative.';
       return;
     }
 
@@ -277,7 +328,7 @@ export class Dashboard {
       <section class="panel">
         <h2>{{ editingId ? 'Edit activity' : 'Add activity' }}</h2>
 
-        <form (ngSubmit)="saveActivity()">
+        <form (ngSubmit)="saveActivity()" novalidate>
           <label for="activityTitle">Activity name</label>
           <input
             id="activityTitle"
@@ -309,6 +360,12 @@ export class Dashboard {
             type="time"
             [(ngModel)]="time"
             required>
+
+          @if (errorMessage) {
+            <p class="warning" role="alert">
+              {{ errorMessage }}
+            </p>
+          }
 
           <button type="submit">
             {{ editingId ? 'Save changes' : 'Add activity' }}
@@ -382,6 +439,7 @@ export class Itinerary {
   time = '';
   filterDate = '';
   editingId = '';
+  errorMessage = '';
 
   // Filter activities by date and sort them chronologically.
   get activities() {
@@ -394,14 +452,27 @@ export class Itinerary {
       );
   }
 
-  // Add a new activity or update an existing one.
+  // Validate the form before adding or updating an activity.
   saveActivity() {
-    if (
-      !this.title.trim() ||
-      !this.location.trim() ||
-      !this.date ||
-      !this.time
-    ) {
+    this.errorMessage = '';
+
+    if (!this.title.trim()) {
+      this.errorMessage = 'Please enter an activity name.';
+      return;
+    }
+
+    if (!this.location.trim()) {
+      this.errorMessage = 'Please enter a location.';
+      return;
+    }
+
+    if (!this.date) {
+      this.errorMessage = 'Please select an activity date.';
+      return;
+    }
+
+    if (!this.time) {
+      this.errorMessage = 'Please select an activity time.';
       return;
     }
 
@@ -427,6 +498,7 @@ export class Itinerary {
 
   // Fill the form with the selected activity's information.
   editActivity(activity: Activity) {
+    this.errorMessage = '';
     this.editingId = activity.id;
     this.title = activity.title;
     this.location = activity.location;
@@ -458,6 +530,7 @@ export class Itinerary {
     this.location = '';
     this.date = '';
     this.time = '';
+    this.errorMessage = '';
   }
 }
 
@@ -477,19 +550,19 @@ export class Itinerary {
       <app-stat-card
         icon="💰"
         label="Total budget"
-        [value]="'$' + store.data().budget.toFixed(2)">
+        [value]="currency(store.data().budget)">
       </app-stat-card>
 
       <app-stat-card
         icon="💳"
         label="Total spent"
-        [value]="'$' + total.toFixed(2)">
+        [value]="currency(total)">
       </app-stat-card>
 
       <app-stat-card
         icon="💵"
         label="Remaining"
-        [value]="'$' + remaining.toFixed(2)">
+        [value]="currency(remaining)">
       </app-stat-card>
     </div>
 
@@ -498,15 +571,22 @@ export class Itinerary {
 
       <progress
         [value]="budgetProgress"
+        [class.over-budget]="overspent > 0"
         max="100"
         aria-label="Percentage of travel budget spent">
       </progress>
 
-      <p>{{ budgetProgress.toFixed(1) }}% of your budget used</p>
+      @if (store.data().budget > 0) {
+        <p>{{ budgetProgress.toFixed(1) }}% of your budget used</p>
+      } @else {
+        <p>No travel budget has been allocated.</p>
+      }
 
-      @if (remaining < 0) {
+      <!-- Show the exact amount spent over the budget -->
+      @if (overspent > 0) {
         <p class="warning" role="alert">
-          You have exceeded your travel budget.
+          You have exceeded your travel budget by
+          {{ currency(overspent) }}.
         </p>
       }
     </section>
@@ -515,7 +595,7 @@ export class Itinerary {
       <section class="panel">
         <h2>{{ editingId ? 'Edit expense' : 'Add expense' }}</h2>
 
-        <form (ngSubmit)="saveExpense()">
+        <form (ngSubmit)="saveExpense()" novalidate>
           <label for="expenseTitle">Expense name</label>
           <input
             id="expenseTitle"
@@ -532,6 +612,7 @@ export class Itinerary {
             min="0.01"
             step="0.01"
             [(ngModel)]="amount"
+            placeholder="0.00"
             required>
 
           <label for="category">Category</label>
@@ -544,6 +625,13 @@ export class Itinerary {
               <option [value]="item">{{ item }}</option>
             }
           </select>
+
+          <!-- Explain why an invalid expense cannot be saved -->
+          @if (errorMessage) {
+            <p class="warning" role="alert">
+              {{ errorMessage }}
+            </p>
+          }
 
           <button type="submit">
             {{ editingId ? 'Save changes' : 'Add expense' }}
@@ -577,7 +665,7 @@ export class Itinerary {
             <div>
               <h3>{{ expense.title }}</h3>
               <p>{{ expense.category }}</p>
-              <strong>\${{ expense.amount.toFixed(2) }}</strong>
+              <strong>{{ currency(expense.amount) }}</strong>
             </div>
 
             <div class="actions">
@@ -607,7 +695,7 @@ export class Itinerary {
         <div class="category-row">
           <div class="category-label">
             <span>{{ item.category }}</span>
-            <strong>\${{ item.amount.toFixed(2) }}</strong>
+            <strong>{{ currency(item.amount) }}</strong>
           </div>
 
           <progress
@@ -624,10 +712,13 @@ export class Expenses {
   store = inject(Store);
 
   title = '';
-  amount = 0;
+  amount: number | null = null;
   category = 'Food';
   filter = 'All';
   editingId = '';
+  errorMessage = '';
+
+  currency = formatCurrency;
 
   categories = [
     'Food',
@@ -645,11 +736,23 @@ export class Expenses {
     );
   }
 
-  // Calculate the remaining travel budget.
+  // Display zero when the entire budget has been spent.
   get remaining() {
-    return this.store.data().budget - this.total;
+    return Math.max(
+      0,
+      this.store.data().budget - this.total
+    );
   }
 
+  // Keep track of spending beyond the original budget.
+  get overspent() {
+    return Math.max(
+      0,
+      this.total - this.store.data().budget
+    );
+  }
+
+  // Calculate the percentage of the budget that has been used.
   get budgetProgress() {
     const budget = this.store.data().budget;
 
@@ -679,20 +782,40 @@ export class Expenses {
     }));
   }
 
-  // Save a new expense or update an existing expense.
+  // Validate the form before creating or updating an expense.
   saveExpense() {
-    if (
-      !this.title.trim() ||
-      !Number.isFinite(this.amount) ||
-      this.amount <= 0
-    ) {
+    this.errorMessage = '';
+
+    if (!this.title.trim()) {
+      this.errorMessage = 'Please enter an expense name.';
       return;
     }
 
+    if (
+      this.amount === null ||
+      !Number.isFinite(this.amount)
+    ) {
+      this.errorMessage = 'Please enter a valid expense amount.';
+      return;
+    }
+
+    if (this.amount <= 0) {
+      this.errorMessage =
+        'The expense amount must be greater than zero.';
+      return;
+    }
+
+    if (this.amount < 0.01) {
+      this.errorMessage =
+        'The minimum expense amount is $0.01.';
+      return;
+    }
+
+    // Round the amount to two decimal places for currency.
     const expense: Expense = {
       id: this.editingId || crypto.randomUUID(),
       title: this.title.trim(),
-      amount: this.amount,
+      amount: Math.round(this.amount * 100) / 100,
       category: this.category
     };
 
@@ -710,12 +833,14 @@ export class Expenses {
 
   // Allow the user to modify a previously recorded expense.
   editExpense(expense: Expense) {
+    this.errorMessage = '';
     this.editingId = expense.id;
     this.title = expense.title;
     this.amount = expense.amount;
     this.category = expense.category;
   }
 
+  // Remove an expense after confirming with the user.
   deleteExpense(id: string) {
     if (!confirm('Delete this expense?')) {
       return;
@@ -732,11 +857,13 @@ export class Expenses {
     }
   }
 
+  // Reset the expense form and clear validation messages.
   resetForm() {
     this.editingId = '';
     this.title = '';
-    this.amount = 0;
+    this.amount = null;
     this.category = 'Food';
+    this.errorMessage = '';
   }
 }
 
@@ -792,7 +919,7 @@ export class Expenses {
       <section class="panel">
         <h2>Add an item</h2>
 
-        <form (ngSubmit)="addItem()">
+        <form (ngSubmit)="addItem()" novalidate>
           <label for="packingTitle">Item name</label>
           <input
             id="packingTitle"
@@ -800,6 +927,12 @@ export class Expenses {
             [(ngModel)]="title"
             placeholder="Passport, charger, jacket..."
             required>
+
+          @if (errorMessage) {
+            <p class="warning" role="alert">
+              {{ errorMessage }}
+            </p>
+          }
 
           <button type="submit">Add item</button>
         </form>
@@ -859,6 +992,7 @@ export class PackingList {
 
   title = '';
   filter = 'All';
+  errorMessage = '';
 
   // Common travel essentials for quick additions.
   suggestions = [
@@ -902,9 +1036,25 @@ export class PackingList {
     });
   }
 
-  // Add a new item to the packing list.
+  // Validate the item before adding it to the packing list.
   addItem() {
+    this.errorMessage = '';
+
     if (!this.title.trim()) {
+      this.errorMessage = 'Please enter an item name.';
+      return;
+    }
+
+    // Prevent duplicate packing items.
+    const exists = this.store.data().packing.some(
+      item =>
+        item.title.toLowerCase() ===
+        this.title.trim().toLowerCase()
+    );
+
+    if (exists) {
+      this.errorMessage =
+        'This item is already on your packing list.';
       return;
     }
 
@@ -921,16 +1071,8 @@ export class PackingList {
     this.title = '';
   }
 
-  // Add common travel essentials without creating duplicates.
+  // Add common travel essentials using the same validation.
   addSuggestion(title: string) {
-    const exists = this.store.data().packing.some(
-      item => item.title.toLowerCase() === title.toLowerCase()
-    );
-
-    if (exists) {
-      return;
-    }
-
     this.title = title;
     this.addItem();
   }

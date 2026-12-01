@@ -755,3 +755,18 @@ select:focus-visible {
     font-size: 10px;
   }
 }
+
+/* Turn the progress bar red when the budget is exceeded. */
+progress.over-budget::-webkit-progress-value {
+  background: var(--danger);
+}
+
+progress.over-budget::-moz-progress-bar {
+  background: var(--danger);
+}
+
+/* Style validation messages inside forms. */
+form .warning {
+  font-size: 13px;
+  margin: 4px 0 8px;
+}
