@@ -15,12 +15,31 @@ import { Store } from './store';
     <header class="site-header">
       <div class="nav-container">
 
-        <a routerLink="/" class="brand">
-          <span class="brand-icon">✈</span>
-          Trip<span class="brand-accent">Diary</span>
-        </a>
+        <div class="brand-container">
+          <a routerLink="/" class="brand">
+            <span class="brand-icon" aria-hidden="true">✈</span>
+            Trip<span class="brand-accent">Diary</span>
+          </a>
+
+          <!-- Remind users which trip they are currently planning -->
+          @if (store.ready()) {
+            <a
+              routerLink="/trips"
+              class="current-trip"
+              aria-label="Manage or switch your current trip">
+              Planning: {{ store.data().name }} ▾
+            </a>
+          }
+        </div>
 
         <nav aria-label="Main navigation">
+          <a
+            routerLink="/trips"
+            routerLinkActive="active"
+            ariaCurrentWhenActive="page">
+            My Trips
+          </a>
+
           <a
             routerLink="/"
             routerLinkActive="active"
@@ -59,7 +78,10 @@ import { Store } from './store';
       Skip to main content
     </a>
 
-    <main id="main-content" class="main-container" tabindex="-1">
+    <main
+      id="main-content"
+      class="main-container"
+      tabindex="-1">
 
       <!-- Display an error if the database cannot save data -->
       @if (store.error()) {
@@ -68,12 +90,12 @@ import { Store } from './store';
         </div>
       }
 
-      <!-- Wait for saved data before displaying the pages -->
+      <!-- Wait for saved trips before displaying the pages -->
       @if (store.ready()) {
         <router-outlet></router-outlet>
       } @else if (!store.error()) {
         <div class="loading-state" role="status">
-          Loading your trip...
+          Loading your trips...
         </div>
       }
 
@@ -89,13 +111,13 @@ import { Store } from './store';
 
         <div class="footer-info">
           <p>Your personal travel companion.</p>
-          <small>Your trip data is stored on this device.</small>
+          <small>Your trips are stored on this device.</small>
         </div>
       </div>
     </footer>
   `
 })
 export class App {
-  // Access the shared storage service.
+  // Access the shared storage service to display the active trip.
   store = inject(Store);
 }

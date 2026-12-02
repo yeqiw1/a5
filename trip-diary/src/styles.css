@@ -770,3 +770,196 @@ form .warning {
   font-size: 13px;
   margin: 4px 0 8px;
 }
+
+/* Display the current trip underneath the website logo */
+.brand-container {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.current-trip {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-top: 4px;
+  padding-left: 34px;
+  overflow-wrap: anywhere;
+}
+
+.current-trip:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+/* Layout for the saved trips */
+.trip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Individual trip cards */
+.trip-card {
+  background: #fafbf8;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 22px;
+  transition: box-shadow 0.2s ease;
+}
+
+.trip-card:hover {
+  box-shadow: var(--shadow);
+}
+
+/* Highlight the currently selected trip */
+.trip-card.active-trip {
+  background: #f0f5ef;
+  border: 2px solid #779b83;
+}
+
+/* Destination name and active status */
+.trip-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.trip-card-header > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.trip-card-header h3 {
+  font-size: 23px;
+  margin-bottom: 6px;
+}
+
+.trip-card-header p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+}
+
+/* Active trip indicator */
+.trip-status {
+  background: var(--primary);
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+
+/* Display trip statistics in a two-column grid */
+.trip-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.trip-details > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: white;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.trip-details small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.trip-details strong {
+  color: var(--primary);
+  font-size: 18px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Buttons for opening and deleting a trip */
+.trip-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.trip-actions button:first-child {
+  flex: 1;
+}
+
+.trip-card progress {
+  height: 10px;
+  margin-bottom: 6px;
+}
+
+.trip-card .warning {
+  font-size: 13px;
+  margin-top: 10px;
+  margin-bottom: 10px;
+}
+
+/* Adjust the new navigation layout for tablets */
+@media (max-width: 900px) {
+  .brand-container {
+    align-items: center;
+  }
+
+  .current-trip {
+    padding-left: 0;
+    text-align: center;
+  }
+}
+
+/* Keep trip cards readable on smaller screens */
+@media (max-width: 600px) {
+  .trip-card {
+    padding: 16px;
+  }
+
+  .trip-card-header h3 {
+    font-size: 20px;
+  }
+
+  .trip-details {
+    gap: 8px;
+  }
+
+  .trip-details > div {
+    padding: 10px;
+  }
+
+  .trip-details strong {
+    font-size: 15px;
+  }
+
+  .trip-details small {
+    font-size: 11px;
+  }
+
+  .trip-actions {
+    flex-wrap: wrap;
+  }
+
+  .trip-actions button {
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  .current-trip {
+    font-size: 11px;
+  }
+
+  nav a {
+    padding: 10px 8px;
+  }
+}
